@@ -1,0 +1,16 @@
+models:
+  fast:
+    name: "hf.co/google/gemma-4-E2B-it-qat-q4_0-gguf:latest"
+    num_ctx: 4096
+    est_ram_gb: 3.5
+  reason:
+    name: "qwen3.5:4b"
+    num_ctx: 4096
+    est_ram_gb: 3.2
+  vision:
+    use: reason
+
+ollama:
+  keep_alive: "10m"
+  ram_margin_gb: 0.3
+  ram_check: "warn"

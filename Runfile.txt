@@ -1,0 +1,17 @@
+cd D:\cheri\CHERI
+
+.\.venv\Scripts\Activate.ps1                                                                   
+>> python -c "import sys; print(sys.executable)"
+
+python -m tests.try_gateway data\screen.png                                                            
+>> ollama ps         
+
+Terminal 1 (the server):
+
+powershell
+uvicorn backend.main:app --host 127.0.0.1 --port 8765 --reload
+
+Terminal 2 (the client):
+
+powershell
+python tests\chat_client.py

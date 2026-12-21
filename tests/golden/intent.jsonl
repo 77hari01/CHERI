@@ -1,0 +1,38 @@
+{"text": "hi, how are you?", "intent": "chat"}
+{"text": "explain what a REST API is in simple words", "intent": "chat"}
+{"text": "what is the difference between a list and a tuple", "intent": "chat"}
+{"text": "give me three ideas for a weekend project", "intent": "chat"}
+{"text": "thanks, that helped", "intent": "chat"}
+{"text": "what did I study yesterday?", "intent": "memory_query"}
+{"text": "which websites did I visit about docker last week", "intent": "memory_query"}
+{"text": "summarize my learning from this week", "intent": "memory_query"}
+{"text": "when did I last work on the portfolio site", "intent": "memory_query"}
+{"text": "what was I doing on my laptop this morning", "intent": "memory_query"}
+{"text": "create a note about today's meeting decisions", "intent": "note"}
+{"text": "save this idea as a note: add voice mode", "intent": "note"}
+{"text": "write a project note for CHERI and save it in development notes", "intent": "note"}
+{"text": "add to my notes that the API port is 8765", "intent": "note"}
+{"text": "find my note about the Power Automate flow", "intent": "note"}
+{"text": "remind me to push the code at 6 pm", "intent": "task"}
+{"text": "add a task to review the pull request", "intent": "task"}
+{"text": "mark the docker task as done", "intent": "task"}
+{"text": "what tasks are pending", "intent": "task"}
+{"text": "create a high priority task: fix the login bug by Friday", "intent": "task"}
+{"text": "open YouTube and play a python tutorial", "intent": "computer_use"}
+{"text": "open notepad and type hello", "intent": "computer_use"}
+{"text": "search google for fastapi websockets", "intent": "computer_use"}
+{"text": "open the downloads folder", "intent": "computer_use"}
+{"text": "take a screenshot and save it to my desktop", "intent": "computer_use"}
+{"text": "write a python function to merge two sorted lists", "intent": "coding"}
+{"text": "why does this code raise KeyError", "intent": "coding"}
+{"text": "review my main.py for bugs", "intent": "coding"}
+{"text": "convert this loop to a list comprehension", "intent": "coding"}
+{"text": "write a pytest test for the health endpoint", "intent": "coding"}
+{"text": "pause screen observation", "intent": "observation_control"}
+{"text": "resume watching my screen", "intent": "observation_control"}
+{"text": "stop observing for the next hour", "intent": "observation_control"}
+{"text": "do not observe my browser", "intent": "observation_control"}
+{"text": "is observation on right now?", "intent": "observation_control"}
+{"text": "asdf qwer zxcv", "intent": "other"}
+{"text": "umm...", "intent": "other"}
+{"text": "???", "intent": "other"}
