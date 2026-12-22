@@ -15,3 +15,14 @@ Terminal 2 (the client):
 
 powershell
 python tests\chat_client.py
+
+backend:
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765 --reload --reload-dir backend
+
+terminal - 2
+python -m tests.test_intent                        
+>> python tests\chat_client.py
+
+frontend
+cd D:\cheri\CHERI\desktop                          
+>> npm run tauri dev

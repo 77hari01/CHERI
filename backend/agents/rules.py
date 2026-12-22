@@ -28,7 +28,7 @@ RULES = [
      lambda: _intent("task", 1)),
     (re.compile(r"^\s*(create|make|write|add|save|find|search)\b.*\bnotes?\b", re.I),
      lambda: _intent("note", 1)),
-    (re.compile(r"^\s*(open|launch|go to|search (google|youtube|the web)|take a screenshot)\b", re.I),
+    (re.compile(r"^\s*(open|launch|go to|search (google|youtube|the web)|take (a |the )?screenshots?)\b|\bscreenshot\b", re.I),
      lambda: _intent("computer_use", 1, screen=True)),
     (re.compile(r"\b(did i|have i|was i doing)\b|\bsummari[sz]e my (learning|week|day)\b", re.I),
      lambda: _intent("memory_query", 0, memory=True)),

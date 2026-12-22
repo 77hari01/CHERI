@@ -8,6 +8,7 @@ from backend.core.orchestrator import handle_message
 from backend.core.security import TOKEN, require_token
 from backend.memory import conversations as convs
 from backend.memory.database import migrate
+from fastapi.middleware.cors import CORSMiddleware
 
 
 @asynccontextmanager
@@ -17,6 +18,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="CHERI", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:1420", "http://tauri.localhost",
+                   "https://tauri.localhost", "tauri://localhost"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 auth = [Depends(require_token)]
 
 
