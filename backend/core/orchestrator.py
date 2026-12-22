@@ -5,6 +5,7 @@ from pathlib import Path
 from backend.agents.intent_router import route
 from backend.core.model_gateway import ModelOutputError, ResourceError, manager, resolve, stream_chat
 from backend.memory import conversations as convs
+from backend.screen import describe_screen, is_screen_question
 
 CHAT_PROMPT = (Path(__file__).resolve().parents[1] / "agents" / "prompts" / "chat.md").read_text(encoding="utf-8")
 LLM_LOCK = asyncio.Lock()          # one request uses the models at a time
@@ -27,13 +28,27 @@ async def handle_message(conv_id: int | None, text: str, emit) -> int:
         t0 = time.perf_counter()
         try:
             await emit({"type": "status", "text": "Thinking..."})
-            intent_obj, st = await route(text)
-            await convs.log_run("intent_router", "rules" if st["source"] == "rule" else "fast",
-                                st["source"], st.get("chat_s", 0), st.get("tokens", 0), True)
-            intent = intent_obj.intent
-            await emit({"type": "route", "intent": intent, "risk": intent_obj.risk, "source": st["source"]})
 
-            if intent in NOT_BUILT:
+            # Screen questions are caught first, so the "screenshot" rule never sees them
+            if is_screen_question(text):
+                intent, risk, source = "screen_question", 0, "rule"
+                await convs.log_run("intent_router", "rules", source, 0, 0, True)
+            else:
+                intent_obj, st = await route(text)
+                intent, risk, source = intent_obj.intent, intent_obj.risk, st["source"]
+                await convs.log_run("intent_router", "rules" if source == "rule" else "fast",
+                                    source, st.get("chat_s", 0), st.get("tokens", 0), True)
+            await emit({"type": "route", "intent": intent, "risk": risk, "source": source})
+
+            if intent == "screen_question":
+                model_name = resolve("reason")["name"]
+                await emit({"type": "status", "text": "Looking at your screen (about 30 seconds)..."})
+                parts = []
+                async for chunk in describe_screen(text):
+                    parts.append(chunk)
+                    await emit({"type": "token", "text": chunk})
+                reply = "".join(parts)
+            elif intent in NOT_BUILT:
                 reply, model_name = NOT_BUILT[intent], None
                 await emit({"type": "token", "text": reply})
             else:
