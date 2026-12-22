@@ -2,6 +2,7 @@ import asyncio
 import time
 from pathlib import Path
 
+from backend import control
 from backend.agents.intent_router import route
 from backend.core.model_gateway import ModelOutputError, ResourceError, manager, resolve, stream_chat
 from backend.memory import conversations as convs
@@ -14,7 +15,7 @@ NOT_BUILT = {
     "memory_query": "I understood this as a question about your history. Memory search arrives in Step 6.",
     "note": "I understood this as a notes request. Notes arrive in Step 9.",
     "task": "I understood this as a task or reminder. Tasks arrive in Step 9.",
-    "computer_use": "I understood this as a computer action. Computer control arrives in Step 8.",
+    "computer_use": "I can't do that action yet.",
     "observation_control": "I understood this as a screen-observation command. Observation arrives in Step 7.",
 }
 
@@ -29,8 +30,11 @@ async def handle_message(conv_id: int | None, text: str, emit) -> int:
         try:
             await emit({"type": "status", "text": "Thinking..."})
 
-            # Screen questions are caught first, so the "screenshot" rule never sees them
-            if is_screen_question(text):
+            macro = control.parse(text)
+            if macro:
+                intent, risk, source = "computer_use", 1, "rule"
+                await convs.log_run("intent_router", "rules", source, 0, 0, True)
+            elif is_screen_question(text):
                 intent, risk, source = "screen_question", 0, "rule"
                 await convs.log_run("intent_router", "rules", source, 0, 0, True)
             else:
@@ -40,7 +44,10 @@ async def handle_message(conv_id: int | None, text: str, emit) -> int:
                                     source, st.get("chat_s", 0), st.get("tokens", 0), True)
             await emit({"type": "route", "intent": intent, "risk": risk, "source": source})
 
-            if intent == "screen_question":
+            if macro:
+                reply, model_name = await control.run(*macro), None
+                await emit({"type": "token", "text": reply})
+            elif intent == "screen_question":
                 model_name = resolve("reason")["name"]
                 await emit({"type": "status", "text": "Looking at your screen (about 30 seconds)..."})
                 parts = []
