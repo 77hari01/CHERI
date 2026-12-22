@@ -267,3 +267,182 @@ async def run(action: str, arg) -> str:
     if r.returncode:
         return "Windows rejected the command."
     return "Cancelled." if action == "cancel_shutdown" else f"{action.title()} in 30 seconds. Say 'cancel shutdown' to stop it."
+
+# ---------- Step 8b: typing and shortcut keys ----------
+from ctypes import wintypes
+
+KEYS = {"enter": (0x0D,), "tab": (0x09,), "escape": (0x1B,), "ctrl+s": (0x11, 0x53),
+        "ctrl+a": (0x11, 0x41), "ctrl+c": (0x11, 0x43), "ctrl+v": (0x11, 0x56),
+        "ctrl+z": (0x11, 0x5A)}
+BLOCKED = {"windowsterminal.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
+           "conhost.exe", "code.exe"}
+ALLOWED |= {"type", "key"}
+NEEDS_YES |= {"type", "key"}
+_parse, _run = parse, run
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class MOUSEINPUT(ctypes.Structure):  # only here so INPUT has the right size
+    _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class _UNION(ctypes.Union):
+    _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("u", _UNION)]
+
+
+def send_text(text: str):
+    data = text.encode("utf-16-le")
+    for i in range(0, len(data), 2):
+        code = int.from_bytes(data[i:i + 2], "little")
+        for flags in (0x0004, 0x0004 | 0x0002):  # unicode key down, key up
+            event = INPUT(1, _UNION(ki=KEYBDINPUT(0, code, flags, 0, 0)))
+            ctypes.windll.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(INPUT))
+        time.sleep(0.01)
+
+
+def process_name(hwnd: int) -> str:
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    return psutil.Process(pid.value).name().lower()
+
+
+def parse(text: str):
+    known = _parse(text)  # also handles yes / no
+    if known:
+        return known
+    t = text.strip()
+    if m := re.fullmatch(r"type (.+) in (?:the )?(.+?)[.!?]?", t, re.I):
+        return ("type", (m[1], ALIASES.get(m[2].lower(), m[2].lower())))
+    if m := re.fullmatch(r"press (\S+) in (?:the )?(.+?)[.!?]?", t, re.I):
+        if m[1].lower() in KEYS:
+            return ("key", (m[1].lower(), ALIASES.get(m[2].lower(), m[2].lower())))
+    return None
+
+
+async def send_to_window(action: str, arg) -> str:
+    value, app = arg
+    if action == "type" and len(value) > 500:
+        return "Blocked: that text is too long."
+    hwnd = next((h for h, title in windows().items() if app in title), None)
+    if hwnd is None:
+        return f"I don't see a window for '{app}'."
+    if process_name(hwnd) in BLOCKED:
+        return "Blocked: I don't type into terminals or code editors."
+    user32 = ctypes.windll.user32
+    press(0x12)  # tap Alt so Windows lets us change focus
+    user32.ShowWindow(ctypes.c_void_p(hwnd), 9)
+    user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
+    press(0x12)  # tap again to leave the menu bar
+    await asyncio.sleep(0.5)
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    if user32.GetForegroundWindow() != hwnd:
+        return "I couldn't focus that window, so I did nothing."
+    if action == "type":
+        send_text(value)
+    else:
+        press(*KEYS[value])
+    return f"Sent to {app}. Please check the window."
+
+
+async def run(action: str, arg) -> str:
+    global pending
+    if action in ("type", "key"):
+        if reason := guard(action, arg):
+            return f"Blocked: {reason}"
+        pending = (action, arg, time.monotonic() + 60)
+        return f"Should I {'type' if action == 'type' else 'press'} '{arg[0]}' in {arg[1]}? Reply yes or no."
+    if action == "confirmed" and arg[0] in ("type", "key"):
+        if reason := guard(*arg):
+            return f"Blocked: {reason}"
+        return await send_to_window(*arg)
+    return await _run(action, arg)
+
+# ---------- write a program or text into Notepad ----------
+ALLOWED |= {"write"}
+_parse_keys, _run_keys = parse, run
+
+LANGS = {"javascript": "js", "java": "java", "python": "py", "html": "html", "c": "c"}
+
+
+def parse(text: str):
+    known = _parse_keys(text)
+    if known:
+        return known
+    m = re.fullmatch(r"(?:please )?(?:write|create) (?:a |an |the )?(.+?) "
+                     r"(?:on|in|into) (?:the )?notepad[.!?]?", text.strip(), re.I)
+    return ("write", m[1]) if m else None
+
+
+async def write_in_notepad(request: str) -> str:
+    from backend.core.model_gateway import stream_chat
+
+    ext = next((e for name, e in LANGS.items()
+                if re.search(rf"\b{name}\b", request, re.I)), "txt")
+    messages = [{"role": "user", "content":
+                 f"Write this: {request}. Reply with only the content, no explanation."}]
+    reply = "".join([c async for c in stream_chat("reason", messages, num_predict=800)])
+    block = re.search(r"```\w*\n(.*?)```", reply, re.S)
+    content = (block[1] if block else reply).strip()
+    if not content:
+        return "The model returned nothing, so no file was made."
+
+    name = f"note.{ext}"
+    if ext == "java" and (m := re.search(r"public\s+class\s+(\w+)", content)):
+        name = f"{m[1]}.java"  # Java needs the file name to match the class
+    folder = Path.home() / "Documents" / "CHERI" / f"{datetime.now():%Y%m%d_%H%M%S}"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_text(content + "\n", encoding="utf-8")
+    subprocess.Popen(["notepad.exe", str(path)])
+    ok = await wait_for(lambda: any(name.lower() in t for t in windows().values()))
+    status = "Opened in Notepad" if ok else "Saved, but I couldn't confirm Notepad opened"
+    return f"{status}: {path}"
+
+
+async def run(action: str, arg) -> str:
+    if action == "write":
+        if reason := guard(action, arg):
+            return f"Blocked: {reason}"
+        return await write_in_notepad(arg)
+    return await _run_keys(action, arg)
+
+# ---------- Step 8c: click by name ----------
+import sys
+
+ALLOWED |= {"click"}
+_parse_write, _run_write = parse, run
+
+
+def parse(text: str):
+    known = _parse_write(text)
+    if known:
+        return known
+    m = re.fullmatch(r"click (?:on )?(?:the )?(.+) in (?:the )?(.+?)[.!?]?", text.strip(), re.I)
+    return ("click", (m[1], ALIASES.get(m[2].lower(), m[2].lower()))) if m else None
+
+
+async def run(action: str, arg) -> str:
+    global pending
+    if action == "click":
+        if reason := guard(action, arg):
+            return f"Blocked: {reason}"
+        pending = (action, arg, time.monotonic() + 60)
+        return f"Should I click '{arg[0]}' in {arg[1]}? Reply yes or no."
+    if action == "confirmed" and arg[0] == "click":
+        if reason := guard(*arg):
+            return f"Blocked: {reason}"
+        target, app = arg[1]
+        r = await asyncio.to_thread(
+            subprocess.run, [sys.executable, "-m", "backend.locate", app, target],
+            capture_output=True, text=True, timeout=30)
+        return r.stdout.strip() or f"Click failed: {r.stderr.strip()[-200:]}"
+    return await _run_write(action, arg)
